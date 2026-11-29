@@ -10,7 +10,7 @@ import redis.asyncio as redis
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import select, or_, and_
+from sqlalchemy import select, or_, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import Session, engine, get_db, init_db
@@ -69,6 +69,18 @@ def doc_response(doc: Document, role: str):
 @app.get("/health")
 async def health():
     return {"ok":True, "service":"SyncSpace"}
+
+@app.get("/ready")
+async def ready():
+    try:
+        async with asyncio.timeout(2):
+            async with Session() as db:
+                await db.execute(text("SELECT 1"))
+            await app.state.redis.ping()
+    except Exception:
+        raise HTTPException(503, "Dependencies unavailable")
+
+    return {"ok": True}
 
 @app.post("/auth/register", status_code=201)
 async def register(body: AuthRequest, db: AsyncSession = Depends(get_db)):

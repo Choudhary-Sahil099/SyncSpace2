@@ -1,0 +1,95 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: worker
+        image: syncspace-backend:k8s-v2
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -m
+        - app.worker
+        envFrom:
+        - configMapRef:
+            name: syncspace-config
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: syncspace-secrets
+              key: DATABASE_URL
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: syncspace-secrets
+              key: JWT_SECRET
+        - name: S3_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: syncspace-secrets
+              key: S3_ACCESS_KEY
+        - name: S3_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: syncspace-secrets
+              key: S3_SECRET_KEY
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+      initContainers:
+      - name: wait-api-minio
+        image: syncspace-backend:k8s-v2
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -c
+        - "import time,urllib.request\nfor url in ['http://api:8000/ready','http://minio:9000/minio/health/ready']:\n\
+          \    while True:\n        try:\n            with urllib.request.urlopen(url,timeout=3)\
+          \ as response:\n                if response.status == 200: break\n     \
+          \   except Exception: pass\n        time.sleep(2)\n"
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+      - name: create-topic
+        image: apache/kafka:4.1.1
+        command:
+        - /bin/sh
+        - -ec
+        args:
+        - until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create
+          --if-not-exists --topic syncspace.document-operations --partitions 3 --replication-factor
+          1; do sleep 5; done
+        env:
+        - name: KAFKA_HEAP_OPTS
+          value: -Xms128m -Xmx256m
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+

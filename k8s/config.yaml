@@ -1,0 +1,11 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: syncspace-config
+data:
+  REDIS_URL: redis://redis:6379/0
+  KAFKA_BOOTSTRAP: kafka:9092
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: syncspace-snapshots
+  FRONTEND_ORIGIN: http://localhost:5173
